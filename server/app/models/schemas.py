@@ -43,3 +43,8 @@ class ErrorResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str = "ok"
     service: str = "lab6-secure-api"
+
+class SessionInfo(BaseModel):
+    session_id: str
+    is_valid: bool
+    expired_at: str  # ISO format UTC

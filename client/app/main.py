@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import uuid
+import hashlib
 import requests
 
 # Allow running both from project root and from inside Docker
@@ -68,19 +69,29 @@ def send_message(
     aes_key: AesKey,
     message: str,
 ) -> str:
-    """Encrypt message with AES, send to server, decrypt response."""
+    # Хеш від оригінального повідомлення
+    message_hash = hashlib.sha256(message.encode("utf-8")).hexdigest()
+
     encrypted = aes_service.encrypt(aes_key, message)
-    headers = {"x-session-id": session_id}
+    headers = {
+        "x-session-id": session_id,
+        "x-hash": message_hash,          # ← хеш
+    }
     resp = session.post(
         f"{SERVER_URL}/api/secure/message",
         json={"encrypted_message": encrypted},
         headers=headers,
     )
+
+    if resp.status_code == 440:
+        raise SessionExpiredError("Session expired")
+
     resp.raise_for_status()
     encrypted_response = resp.json()["encrypted_response"]
-    decrypted = aes_service.decrypt(aes_key, encrypted_response)
-    return decrypted
+    return aes_service.decrypt(aes_key, encrypted_response)
 
+class SessionExpiredError(Exception):
+    pass
 
 def main():
     print("=" * 60)
@@ -128,6 +139,21 @@ def main():
             print(f"Ваше повідомлення : {user_input}")
             print(f"Відповідь сервера  : {response}")
             print("-" * 50)
+
+        except SessionExpiredError:
+            print("[!] Сесія закінчилась. Створюю нову...")
+            key_id, public_key = get_rsa_public_key(http)
+            session_id, aes_key = establish_session(
+                http, rsa_service, aes_service, key_id, public_key
+            )
+            # Повторна відправка
+            response = send_message(http, aes_service, session_id, aes_key, user_input)
+            print("-" * 50)
+            print(f"Session ID : {session_id} (нова)")
+            print(f"Ваше повідомлення : {user_input}")
+            print(f"Відповідь сервера  : {response}")
+            print("-" * 50)
+
         except requests.RequestException as e:
             print(f"[ПОМИЛКА] Помилка комунікації: {e}")
         except Exception as e:

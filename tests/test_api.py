@@ -1,4 +1,5 @@
 import pytest
+import hashlib
 from fastapi.testclient import TestClient
 from server.app.main import app
 
@@ -82,7 +83,10 @@ def test_full_secure_flow():
     r = client.post(
         "/api/secure/message",
         json={"encrypted_message": encrypted_msg},
-        headers={"x-session-id": session_id},
+        headers={
+            "x-session-id": session_id,
+            "x-hash": hashlib.sha256(message.encode("utf-8")).hexdigest(),
+        },
     )
     assert r.status_code == 200
     encrypted_response = r.json()["encrypted_response"]
@@ -97,6 +101,9 @@ def test_session_not_found():
     r = client.post(
         "/api/secure/message",
         json={"encrypted_message": "whatever"},
-        headers={"x-session-id": "non-existent-session"},
+        headers={
+            "x-session-id": "non-existent-session",
+            "x-hash": "0" * 64,
+        },
     )
     assert r.status_code == 404

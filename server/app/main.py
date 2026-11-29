@@ -27,7 +27,7 @@ app.add_middleware(
 )
 
 # Shared instances
-storage = MemoryStorage()
+storage = MemoryStorage(session_lifetime_seconds=60)  # 1 хвилина
 rsa_service = RsaService()
 aes_service = AesService()
 
