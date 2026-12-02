@@ -42,7 +42,7 @@ class ErrorResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str = "ok"
-    service: str = "lab6-secure-api"
+    service: str = "lab8-secure-api"
 
 class SessionInfo(BaseModel):
     session_id: str

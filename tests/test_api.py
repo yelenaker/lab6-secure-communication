@@ -2,7 +2,9 @@ import pytest
 import hashlib
 from fastapi.testclient import TestClient
 from server.app.main import app
+from server.app.auth import require_access_token
 
+app.dependency_overrides[require_access_token] = lambda: {"sub": "test", "aud": ["lab-api"], "typ": "Bearer"}
 client = TestClient(app)
 
 
@@ -22,7 +24,6 @@ def test_generate_rsa_keys():
 
 
 def test_get_rsa_public_key():
-    # Generate first
     r = client.post("/api/crypto-keys/generate/rsa-keys")
     key_id = r.json()["id"]
 
@@ -31,7 +32,6 @@ def test_get_rsa_public_key():
     data = r.json()
     assert data["id"] == key_id
     assert data["public_key"]
-    # Base64-ish
     assert len(data["public_key"]) > 100
 
 
@@ -48,17 +48,14 @@ def test_full_secure_flow():
     rsa = RsaService()
     aes = AesService()
 
-    # 1. Generate RSA keys
     r = client.post("/api/crypto-keys/generate/rsa-keys")
     assert r.status_code == 201
     key_id = r.json()["id"]
 
-    # 2. Get public key
     r = client.get(f"/api/crypto-keys/rsa-public-key/{key_id}")
     assert r.status_code == 200
     public_key = r.json()["public_key"]
 
-    # 3. Create AES key + session payload
     aes_key = aes.generate_secret_key()
     session_id = str(uuid.uuid4())
     payload = {
@@ -68,7 +65,6 @@ def test_full_secure_flow():
     }
     encrypted_payload = rsa.encrypt(public_key, json.dumps(payload))
 
-    # 4. Establish session
     r = client.post(
         "/api/secure/session",
         json={"encrypted_payload": encrypted_payload},
@@ -77,7 +73,6 @@ def test_full_secure_flow():
     assert r.status_code == 201
     assert r.json()["session_id"] == session_id
 
-    # 5. Send encrypted message
     message = "Hello secure world!"
     encrypted_msg = aes.encrypt(aes_key, message)
     r = client.post(
@@ -91,7 +86,6 @@ def test_full_secure_flow():
     assert r.status_code == 200
     encrypted_response = r.json()["encrypted_response"]
 
-    # 6. Decrypt response
     decrypted = aes.decrypt(aes_key, encrypted_response)
     assert message in decrypted
     assert "received_at=" in decrypted

@@ -1,0 +1,55 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      PYTHONUNBUFFERED: "1"
+      KEYCLOAK_ISSUER: http://localhost:8080/realms/oidc-lab
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/oidc-lab/protocol/openid-connect/certs
+      API_AUDIENCE: lab-api
+      CORS_ORIGINS: http://localhost:4200
+    depends_on:
+      - keycloak
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    environment:
+      SERVER_URL: http://server:8000
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/oidc-lab/protocol/openid-connect/token
+      LAB_CONSOLE_CLIENT_ID: lab-console
+      LAB_CONSOLE_CLIENT_SECRET: ${LAB_CONSOLE_CLIENT_SECRET:-}
+    depends_on:
+      server:
+        condition: service_healthy
+    stdin_open: true
+    tty: true
+    profiles:
+      - client
+
+volumes:
+  keycloak-data:
